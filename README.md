@@ -20,6 +20,8 @@ When no MongoDB URI is configured, the API uses a permanent local SQLite databas
 
 GitHub Pages publishes the frontend only. The Pages workflow builds the app at `/virginhotels-new-orleans-recreation/`; account and reservation features still require the Express API, database, and email settings to be deployed separately. GitHub Pages cannot host this API.
 
+For a full-stack Vercel deployment, import this repository with the project root set to the repository root. The `api/[...path].js` function serves the Express API; configure `MONGODB_URI`, `MONGODB_DB`, `SESSION_SECRET`, `APP_ORIGIN`, `RESEND_API_KEY`, and `EMAIL_FROM` in Vercel's production environment settings before enabling real account flows.
+
 ## Verification
 
 Run `npm run test:api` to exercise account registration, email verification, password hashing and reset, login/logout, reservation creation, and per-account reservation access. Run `npm run build` and `npm run lint` to check the client.

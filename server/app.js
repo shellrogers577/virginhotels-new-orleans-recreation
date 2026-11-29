@@ -1,17 +1,22 @@
+import process from 'node:process'
 import express from 'express'
 import session from 'express-session'
 import MongoStore from 'connect-mongo'
 import helmet from 'helmet'
 import mongoose from 'mongoose'
 import { sendPasswordResetEmail, sendVerificationEmail } from './email.js'
-import authRoutes from './routes/auth.js'
-import reservationRoutes from './routes/reservations.js'
-import authSqliteRoutes from './routes/authSqlite.js'
-import reservationSqliteRoutes from './routes/reservationsSqlite.js'
+import mongoAuthRoutes from './routes/auth.js'
+import mongoReservationRoutes from './routes/reservations.js'
 
 const cookieName = 'vh.sid'
 
-export function createApp({ mailer, sessionStore, storage = 'mongo' } = {}) {
+export function createApp({
+  mailer,
+  sessionStore,
+  storage = 'mongo',
+  authRoutes = mongoAuthRoutes,
+  reservationRoutes = mongoReservationRoutes,
+} = {}) {
   if (!process.env.SESSION_SECRET) throw new Error('SESSION_SECRET must be configured before starting the API.')
   if (!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN must be configured before starting the API.')
   if (storage === 'mongo' && mongoose.connection.readyState !== 1) throw new Error('Connect MongoDB before creating the API app.')
@@ -51,8 +56,8 @@ export function createApp({ mailer, sessionStore, storage = 'mongo' } = {}) {
 
   app.locals.mailer = mailer || { sendVerificationEmail, sendPasswordResetEmail }
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
-  app.use('/api/auth', storage === 'sqlite' ? authSqliteRoutes : authRoutes)
-  app.use('/api/reservations', storage === 'sqlite' ? reservationSqliteRoutes : reservationRoutes)
+  app.use('/api/auth', authRoutes)
+  app.use('/api/reservations', reservationRoutes)
   app.use('/api', (req, res) => res.status(404).json({ error: 'API route not found.' }))
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error)
