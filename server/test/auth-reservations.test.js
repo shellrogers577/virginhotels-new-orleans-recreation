@@ -1,0 +1,133 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import bcrypt from 'bcryptjs'
+import { env } from 'node:process'
+import session from 'express-session'
+import mongoose from 'mongoose'
+import { MongoMemoryServer } from 'mongodb-memory-server'
+import request from 'supertest'
+import { createApp } from '../app.js'
+import Reservation from '../models/Reservation.js'
+import User from '../models/User.js'
+
+let mongo
+let app
+let verificationTokens
+let resetTokens
+const origin = 'http://localhost:5173'
+
+before(async () => {
+  env.APP_ORIGIN = origin
+  env.SESSION_SECRET = 'test-session-secret-with-sufficient-length'
+  mongo = await MongoMemoryServer.create()
+  await mongoose.connect(mongo.getUri())
+  await Promise.all([User.init(), Reservation.init()])
+  app = createApp({
+    sessionStore: new session.MemoryStore(),
+    mailer: {
+      sendVerificationEmail: async ({ email, token }) => { verificationTokens.set(email, token) },
+      sendPasswordResetEmail: async ({ email, token }) => { resetTokens.set(email, token) },
+    },
+  })
+})
+
+after(async () => {
+  await mongoose.disconnect()
+  if (mongo) await mongo.stop()
+})
+
+function post(agent, path, body) {
+  return agent.post(path).set('Origin', origin).send(body)
+}
+
+function futureDate(daysAhead) {
+  const date = new Date()
+  date.setUTCDate(date.getUTCDate() + daysAhead)
+  return date.toISOString().slice(0, 10)
+}
+
+test('registration, verification, login, logout, reset, and reservation ownership', async () => {
+  verificationTokens = new Map()
+  resetTokens = new Map()
+  const first = request.agent(app)
+  const second = request.agent(app)
+  const signup = {
+    firstName: 'Ada',
+    lastName: 'Lovelace',
+    email: 'ada@example.test',
+    phone: '303-555-0101',
+    password: 'a-strong-password',
+  }
+
+  const registered = await post(first, '/api/auth/register', signup)
+  assert.equal(registered.status, 201)
+  assert.ok(verificationTokens.get(signup.email))
+
+  const storedUser = await User.findOne({ email: signup.email }).select('+passwordHash')
+  assert.ok(await bcrypt.compare(signup.password, storedUser.passwordHash))
+  assert.notEqual(storedUser.passwordHash, signup.password)
+
+  const duplicate = await post(first, '/api/auth/register', signup)
+  assert.equal(duplicate.status, 409)
+
+  const unverifiedLogin = await post(first, '/api/auth/login', {
+    email: signup.email,
+    password: signup.password,
+  })
+  assert.equal(unverifiedLogin.status, 403)
+
+  const verified = await post(first, '/api/auth/verify-email', {
+    token: verificationTokens.get(signup.email),
+  })
+  assert.equal(verified.status, 200)
+  assert.equal(verified.body.user.emailVerified, true)
+
+  await post(first, '/api/auth/logout', {}).expect(200)
+  const loggedOut = await first.get('/api/auth/me')
+  assert.equal(loggedOut.body.user, null)
+
+  const loggedIn = await post(first, '/api/auth/login', {
+    email: signup.email,
+    password: signup.password,
+  })
+  assert.equal(loggedIn.status, 200)
+
+  const reservationResponse = await post(first, '/api/reservations', {
+    roomId: 'chamber-king',
+    checkIn: futureDate(5),
+    checkOut: futureDate(7),
+    adults: 2,
+    children: 0,
+    rooms: 1,
+  })
+  assert.equal(reservationResponse.status, 201)
+  const reservationId = reservationResponse.body.reservation.id
+  const savedReservation = await Reservation.findById(reservationId)
+  assert.equal(String(savedReservation.userId), String(storedUser._id))
+
+  assert.equal(reservationResponse.body.reservation.paymentStatus, 'awaiting_payment')
+
+  const listed = await first.get('/api/reservations')
+  assert.equal(listed.body.reservations.length, 1)
+  assert.equal(listed.body.reservations[0].id, reservationId)
+  assert.equal(listed.body.reservations[0].paymentStatus, 'awaiting_payment')
+
+  const secondSignup = { ...signup, firstName: 'Grace', email: 'grace@example.test' }
+  await post(second, '/api/auth/register', secondSignup).expect(201)
+  await post(second, '/api/auth/verify-email', {
+    token: verificationTokens.get(secondSignup.email),
+  }).expect(200)
+  assert.equal((await second.get('/api/reservations')).body.reservations.length, 0)
+  await second.get(`/api/reservations/${reservationId}`).expect(404)
+
+  await post(first, '/api/auth/forgot-password', { email: signup.email }).expect(200)
+  const reset = await post(first, '/api/auth/reset-password', {
+    token: resetTokens.get(signup.email),
+    password: 'another-strong-password',
+  })
+  assert.equal(reset.status, 200)
+  await post(first, '/api/auth/login', {
+    email: signup.email,
+    password: 'another-strong-password',
+  }).expect(200)
+})
