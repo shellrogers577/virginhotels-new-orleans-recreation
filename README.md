@@ -18,6 +18,8 @@ When no MongoDB URI is configured, the API uses a permanent local SQLite databas
 
 `API_PORT` defaults to `3001`. `VITE_API_ORIGIN` defaults to `http://localhost:3001` and is the Vite development proxy target. In production, route `/api` to the API on the same origin as the website and serve it over HTTPS.
 
+GitHub Pages publishes the frontend only. The Pages workflow builds the app at `/virginhotels-new-orleans-recreation/`; account and reservation features still require the Express API, database, and email settings to be deployed separately. GitHub Pages cannot host this API.
+
 ## Verification
 
 Run `npm run test:api` to exercise account registration, email verification, password hashing and reset, login/logout, reservation creation, and per-account reservation access. Run `npm run build` and `npm run lint` to check the client.

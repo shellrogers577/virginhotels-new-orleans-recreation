@@ -15,7 +15,7 @@ import './styles/site.css'
 
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
         <div className="site-shell">
           <a className="skip-link" href="#main">Skip to main content</a>
