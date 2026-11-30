@@ -46,7 +46,7 @@ function futureDate(daysAhead) {
   return date.toISOString().slice(0, 10)
 }
 
-test('registration, verification, login, logout, reset, and reservation ownership', async () => {
+test('registration without email verification, login, logout, reset, and reservation ownership', async () => {
   verificationTokens = new Map()
   resetTokens = new Map()
   const first = request.agent(app)
@@ -61,36 +61,32 @@ test('registration, verification, login, logout, reset, and reservation ownershi
 
   const registered = await post(first, '/api/auth/register', signup)
   assert.equal(registered.status, 201)
-  assert.ok(verificationTokens.get(signup.email))
+  assert.equal(verificationTokens.get(signup.email), undefined)
 
   const storedUser = await User.findOne({ email: signup.email }).select('+passwordHash')
+  assert.equal(storedUser.emailVerified, true)
   assert.ok(await bcrypt.compare(signup.password, storedUser.passwordHash))
   assert.notEqual(storedUser.passwordHash, signup.password)
 
   const duplicate = await post(first, '/api/auth/register', signup)
   assert.equal(duplicate.status, 409)
 
-  const unverifiedLogin = await post(first, '/api/auth/login', {
-    email: signup.email,
-    password: signup.password,
-  })
-  assert.equal(unverifiedLogin.status, 403)
-
-  const verified = await post(first, '/api/auth/verify-email', {
-    token: verificationTokens.get(signup.email),
-  })
-  assert.equal(verified.status, 200)
-  assert.equal(verified.body.user.emailVerified, true)
-
-  await post(first, '/api/auth/logout', {}).expect(200)
-  const loggedOut = await first.get('/api/auth/me')
-  assert.equal(loggedOut.body.user, null)
-
   const loggedIn = await post(first, '/api/auth/login', {
     email: signup.email,
     password: signup.password,
   })
   assert.equal(loggedIn.status, 200)
+  assert.equal(loggedIn.body.user.emailVerified, true)
+
+  await post(first, '/api/auth/logout', {}).expect(200)
+  const loggedOut = await first.get('/api/auth/me')
+  assert.equal(loggedOut.body.user, null)
+
+  const loggedInAgain = await post(first, '/api/auth/login', {
+    email: signup.email,
+    password: signup.password,
+  })
+  assert.equal(loggedInAgain.status, 200)
 
   const reservationResponse = await post(first, '/api/reservations', {
     roomId: 'chamber-king',
@@ -114,11 +110,29 @@ test('registration, verification, login, logout, reset, and reservation ownershi
 
   const secondSignup = { ...signup, firstName: 'Grace', email: 'grace@example.test' }
   await post(second, '/api/auth/register', secondSignup).expect(201)
-  await post(second, '/api/auth/verify-email', {
-    token: verificationTokens.get(secondSignup.email),
+  await post(second, '/api/auth/login', {
+    email: secondSignup.email,
+    password: secondSignup.password,
   }).expect(200)
   assert.equal((await second.get('/api/reservations')).body.reservations.length, 0)
   await second.get(`/api/reservations/${reservationId}`).expect(404)
+
+  const legacyPassword = 'legacy-strong-password'
+  await User.create({
+    firstName: 'Legacy',
+    lastName: 'Account',
+    email: 'legacy@example.test',
+    phone: '303-555-0102',
+    passwordHash: await bcrypt.hash(legacyPassword, 12),
+    emailVerified: false,
+  })
+  const legacy = request.agent(app)
+  const legacyLogin = await post(legacy, '/api/auth/login', {
+    email: 'legacy@example.test',
+    password: legacyPassword,
+  })
+  assert.equal(legacyLogin.status, 200)
+  assert.equal(legacyLogin.body.user.emailVerified, true)
 
   await post(first, '/api/auth/forgot-password', { email: signup.email }).expect(200)
   const reset = await post(first, '/api/auth/reset-password', {

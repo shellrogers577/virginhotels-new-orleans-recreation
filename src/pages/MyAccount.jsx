@@ -59,7 +59,6 @@ export default function MyAccount() {
         <h1>Welcome, {user.firstName}.</h1>
         <p>{user.email} · {user.phone}</p>
         <p>Need help? <a href="tel:3032574241">Call 303-257-4241</a></p>
-        {!user.emailVerified && <p className="form-message form-error">Verify your email address to manage reservations.</p>}
       </div>
       <div className="account-reservations">
         <div className="account-section-heading">

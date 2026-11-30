@@ -97,7 +97,7 @@ async function sendVerification(user, mailer, returnTo) {
 router.post('/register', authRateLimit, async (req, res) => {
   const parsed = registerSchema.safeParse(req.body)
   if (!parsed.success) return validationError(res, parsed.error)
-  const { firstName, lastName, email, phone, password, returnTo } = parsed.data
+  const { firstName, lastName, email, phone, password } = parsed.data
 
   if (await User.exists({ email })) return res.status(409).json({ error: 'An account with that email already exists.' })
 
@@ -107,6 +107,7 @@ router.post('/register', authRateLimit, async (req, res) => {
     email,
     phone,
     passwordHash: await bcrypt.hash(password, 12),
+    emailVerified: true,
   })
 
   try {
@@ -116,14 +117,7 @@ router.post('/register', authRateLimit, async (req, res) => {
     throw error
   }
 
-  try {
-    await sendVerification(user, req.app.locals.mailer, returnTo)
-  } catch (error) {
-    console.error('Registration email delivery failed:', error.message)
-    return res.status(503).json({ error: 'We could not send the verification email. Please try again later.' })
-  }
-
-  return res.status(201).json({ message: 'Check your email to verify your account.' })
+  return res.status(201).json({ message: 'Your account is ready. Sign in to continue.' })
 })
 
 router.post('/login', authRateLimit, async (req, res) => {
@@ -134,7 +128,11 @@ router.post('/login', authRateLimit, async (req, res) => {
     return res.status(401).json({ error: 'Email or password is incorrect.' })
   }
   if (!user.emailVerified) {
-    return res.status(403).json({ code: 'EMAIL_NOT_VERIFIED', error: 'Verify your email before signing in.' })
+    user.emailVerified = true
+    user.verificationTokenHash = undefined
+    user.verificationExpiresAt = undefined
+    user.verificationReturnTo = undefined
+    await user.save()
   }
 
   await regenerateSession(req, user, parsed.data.remember)
@@ -153,9 +151,16 @@ router.post('/logout', async (req, res) => {
 router.get('/me', async (req, res) => {
   if (!req.session.userId) return res.json({ user: null })
   const user = await User.findById(req.session.userId)
-  if (!user || user.sessionVersion !== req.session.sessionVersion || !user.emailVerified) {
+  if (!user || user.sessionVersion !== req.session.sessionVersion) {
     req.session.destroy(() => {})
     return res.json({ user: null })
+  }
+  if (!user.emailVerified) {
+    user.emailVerified = true
+    user.verificationTokenHash = undefined
+    user.verificationExpiresAt = undefined
+    user.verificationReturnTo = undefined
+    await user.save()
   }
   return res.json({ user: publicUser(user) })
 })

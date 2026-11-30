@@ -142,8 +142,8 @@ const pages = {
   'privacy-policy': {
     eyebrow: 'THE LEGAL BITS',
     title: 'Privacy policy.',
-    intro: 'Account details and reservation requests are stored in the site database. Passwords are securely hashed, and email verification is required.',
-    cards: [['Account security', 'Use a unique password and verify your email address. Reservation requests are visible only to the account that created them.', '/my-account']],
+    intro: 'Account details and reservation requests are stored in the site database. Passwords are securely hashed, and accounts can be created without email verification.',
+    cards: [['Account security', 'Use a unique password. Reservation requests are visible only to the account that created them.', '/my-account']],
   },
   'terms-and-conditions': {
     eyebrow: 'THE LEGAL BITS',

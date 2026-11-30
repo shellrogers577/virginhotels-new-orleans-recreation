@@ -82,26 +82,18 @@ function regenerateSession(req, user, remember = false) {
 router.post('/register', async (req, res) => {
   const parsed = registerSchema.safeParse(req.body)
   if (!parsed.success) return validationError(res, parsed.error)
-  const { firstName, lastName, email, phone, password, returnTo } = parsed.data
+  const { firstName, lastName, email, phone, password } = parsed.data
   const existing = sqlite.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').get(email)
   if (existing) return res.status(409).json({ error: 'An account with that email already exists.' })
 
-  const token = newToken()
   const passwordHash = await bcrypt.hash(password, 12)
-  const expires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-  const safeReturn = safeReturnTo(returnTo)
   sqlite.prepare(`
     INSERT INTO users (
-      first_name, last_name, email, phone, password_hash,
-      verification_token_hash, verification_expires_at, verification_return_to
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(firstName, lastName, email, phone, passwordHash, hashToken(token), expires, safeReturn || null)
+      first_name, last_name, email, phone, password_hash, email_verified
+    ) VALUES (?, ?, ?, ?, ?, 1)
+  `).run(firstName, lastName, email, phone, passwordHash)
 
-  const url = verificationUrl(token, safeReturn)
-  return res.status(201).json({
-    message: 'Account created. Open the verification link below to verify your email.',
-    verificationUrl: url,
-  })
+  return res.status(201).json({ message: 'Your account is ready. Sign in to continue.' })
 })
 
 router.post('/login', async (req, res) => {
@@ -112,7 +104,12 @@ router.post('/login', async (req, res) => {
     return res.status(401).json({ error: 'Email or password is incorrect.' })
   }
   if (!user.email_verified) {
-    return res.status(403).json({ code: 'EMAIL_NOT_VERIFIED', error: 'Verify your email before signing in.' })
+    sqlite.prepare(`
+      UPDATE users SET email_verified = 1, verification_token_hash = NULL,
+      verification_expires_at = NULL, verification_return_to = NULL,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(user.id)
+    user.email_verified = 1
   }
   await regenerateSession(req, user, parsed.data.remember)
   return res.json({ user: publicUser(user) })
@@ -129,9 +126,17 @@ router.post('/logout', (req, res) => {
 router.get('/me', (req, res) => {
   if (!req.session.userId) return res.json({ user: null })
   const user = sqlite.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.session.userId))
-  if (!user || user.session_version !== req.session.sessionVersion || !user.email_verified) {
+  if (!user || user.session_version !== req.session.sessionVersion) {
     req.session.destroy(() => {})
     return res.json({ user: null })
+  }
+  if (!user.email_verified) {
+    sqlite.prepare(`
+      UPDATE users SET email_verified = 1, verification_token_hash = NULL,
+      verification_expires_at = NULL, verification_return_to = NULL,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(user.id)
+    user.email_verified = 1
   }
   return res.json({ user: publicUser(user) })
 })

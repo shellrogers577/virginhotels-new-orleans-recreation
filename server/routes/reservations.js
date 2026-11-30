@@ -42,10 +42,10 @@ function reservationView(reservation) {
   }
 }
 
-async function requireVerifiedUser(req, res, next) {
+async function requireSignedInUser(req, res, next) {
   if (!req.session.userId) return res.status(401).json({ error: 'Sign in to manage reservation requests.' })
   const user = await User.findById(req.session.userId)
-  if (!user || !user.emailVerified || user.sessionVersion !== req.session.sessionVersion) {
+  if (!user || user.sessionVersion !== req.session.sessionVersion) {
     req.session.destroy(() => {})
     return res.status(401).json({ error: 'Sign in to manage reservation requests.' })
   }
@@ -53,7 +53,7 @@ async function requireVerifiedUser(req, res, next) {
   return next()
 }
 
-router.use(requireVerifiedUser)
+router.use(requireSignedInUser)
 
 router.get('/', async (req, res) => {
   const reservations = await Reservation.find({ userId: req.user._id }).sort({ createdAt: -1 })

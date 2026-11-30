@@ -37,7 +37,7 @@ function view(row) {
 router.use((req, res, next) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Sign in to manage reservation requests.' })
   const user = sqlite.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.session.userId))
-  if (!user || !user.email_verified || user.session_version !== req.session.sessionVersion) {
+  if (!user || user.session_version !== req.session.sessionVersion) {
     req.session.destroy(() => {})
     return res.status(401).json({ error: 'Sign in to manage reservation requests.' })
   }

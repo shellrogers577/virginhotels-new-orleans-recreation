@@ -14,7 +14,6 @@ export default function Signup() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [verificationUrl, setVerificationUrl] = useState('')
   const [busy, setBusy] = useState(false)
 
   function update(field, value) {
@@ -57,7 +56,6 @@ export default function Signup() {
         returnTo,
       })
       setNotice(result.message)
-      setVerificationUrl(result.verificationUrl || '')
       setValues((current) => ({ ...current, password: '', confirmPassword: '' }))
     } catch (requestError) {
       setError(requestError.message)
@@ -102,7 +100,6 @@ export default function Signup() {
           </label>
           {error && <p className="form-message form-error" role="alert">{error}</p>}
           {notice && <p className="form-message form-success" role="status">{notice}</p>}
-          {verificationUrl && <a className="form-message form-success" href={verificationUrl}>Verify my email now</a>}
           <button type="submit" className="button button-red auth-submit" disabled={busy}>
             {busy ? 'CREATING ACCOUNT…' : 'CREATE ACCOUNT'}
           </button>

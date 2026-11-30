@@ -5,7 +5,7 @@ import { useAuth } from '../AuthContext.js'
 import { getReturnTo, withReturnTo } from '../authNavigation.js'
 
 export default function Login() {
-  const { login, resendVerification } = useAuth()
+  const { login } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const returnTo = getReturnTo(location)
@@ -14,16 +14,11 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [verificationUrl, setVerificationUrl] = useState('')
-  const [verificationRequired, setVerificationRequired] = useState(false)
   const [busy, setBusy] = useState(false)
 
   async function submit(event) {
     event.preventDefault()
     setError('')
-    setNotice('')
-    setVerificationRequired(false)
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Enter a valid email address.')
       return
@@ -38,21 +33,8 @@ export default function Login() {
       navigate(returnTo, { replace: true })
     } catch (requestError) {
       setError(requestError.message)
-      setVerificationRequired(requestError.code === 'EMAIL_NOT_VERIFIED')
     } finally {
       setBusy(false)
-    }
-  }
-
-  async function resendEmail() {
-    setError('')
-    setNotice('')
-    try {
-      const result = await resendVerification(email)
-      setNotice(result.message)
-      setVerificationUrl(result.verificationUrl || '')
-    } catch (requestError) {
-      setError(requestError.message)
     }
   }
 
@@ -79,11 +61,6 @@ export default function Login() {
             <Link to={withReturnTo('/forgot-password', returnTo)}>Forgot password?</Link>
           </div>
           {error && <p className="form-message form-error" role="alert">{error}</p>}
-          {notice && <p className="form-message form-success" role="status">{notice}</p>}
-          {verificationUrl && <a className="form-message form-success" href={verificationUrl}>Verify my email now</a>}
-          {verificationRequired && (
-            <button type="button" className="text-button" onClick={resendEmail}>Resend verification email</button>
-          )}
           <button type="submit" className="button button-red auth-submit" disabled={busy}>
             {busy ? 'SIGNING IN…' : 'SIGN IN'}
           </button>
