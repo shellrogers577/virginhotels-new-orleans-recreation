@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/login", "destination": "/" },
+    { "source": "/signup", "destination": "/" },
+    { "source": "/forgot-password", "destination": "/" },
+    { "source": "/reset-password", "destination": "/" },
+    { "source": "/verify-email", "destination": "/" },
+    { "source": "/my-account", "destination": "/" },
+    { "source": "/new-orleans", "destination": "/" },
+    { "source": "/new-orleans/:path*", "destination": "/" },
+    { "source": "/the-know", "destination": "/" },
+    { "source": "/the-know/:path*", "destination": "/" },
+    { "source": "/privacy-policy", "destination": "/" },
+    { "source": "/terms-and-conditions", "destination": "/" },
+    { "source": "/accessibility", "destination": "/" }
+  ]
+}

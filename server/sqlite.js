@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs'
+import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 
