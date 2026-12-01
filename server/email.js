@@ -1,9 +1,42 @@
 import process from 'node:process'
+import { createTransport } from 'nodemailer'
 import { Resend } from 'resend'
+
+function getSmtpTransport() {
+  if (!process.env.SMTP_USER && !process.env.SMTP_PASS) return null
+
+  const missing = ['SMTP_USER', 'SMTP_PASS', 'EMAIL_FROM']
+    .filter((name) => !process.env[name])
+  if (missing.length) {
+    throw new Error(`Incomplete SMTP email configuration. Set ${missing.join(', ')}.`)
+  }
+
+  const port = Number(process.env.SMTP_PORT || 465)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('SMTP_PORT must be a valid port number.')
+  }
+
+  const secureSetting = process.env.SMTP_SECURE
+  if (secureSetting && !['true', 'false'].includes(secureSetting.toLowerCase())) {
+    throw new Error('SMTP_SECURE must be either true or false.')
+  }
+  const secure = secureSetting ? secureSetting.toLowerCase() === 'true' : port === 465
+
+  return createTransport({
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port,
+    secure,
+    requireTLS: !secure,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  })
+}
 
 function getResend() {
   if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
-    throw new Error('Email is not configured. Set RESEND_API_KEY and EMAIL_FROM.')
+    throw new Error('Email is not configured. Set SMTP_USER, SMTP_PASS, and EMAIL_FROM, or set RESEND_API_KEY and EMAIL_FROM.')
   }
   return new Resend(process.env.RESEND_API_KEY)
 }
@@ -19,6 +52,18 @@ function escapeHtml(value) {
 }
 
 async function send({ to, subject, text, html }) {
+  const smtp = getSmtpTransport()
+  if (smtp) {
+    await smtp.sendMail({
+      from: process.env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+      html,
+    })
+    return
+  }
+
   const resend = getResend()
   const { error } = await resend.emails.send({
     from: process.env.EMAIL_FROM,
