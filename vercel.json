@@ -11,6 +11,7 @@
     { "source": "/verify-email", "destination": "/" },
     { "source": "/my-account", "destination": "/" },
     { "source": "/new-orleans", "destination": "/" },
+    { "source": "/new-orleans/", "destination": "/" },
     { "source": "/new-orleans/:path*", "destination": "/" },
     { "source": "/the-know", "destination": "/" },
     { "source": "/the-know/:path*", "destination": "/" },
