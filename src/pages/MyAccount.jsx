@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../AuthContext.js'
 import { apiRequest } from '../api.js'
+import { createPaymentProofEmailLink } from '../paymentProofEmail.js'
 
 const roomNames = {
   'chamber-king': 'Chamber King',
@@ -90,16 +91,21 @@ export default function MyAccount() {
                   </span>
                   {reservation.status !== 'cancelled' && reservation.paymentStatus !== 'paid' && <p>Payment has not been taken.</p>}
                 </div>
-                {reservation.status === 'requested' && (
-                  <button
-                    className="text-button"
-                    type="button"
-                    disabled={updating === reservation.id}
-                    onClick={() => cancelReservation(reservation.id)}
-                  >
-                    {updating === reservation.id ? 'CANCELLING…' : 'CANCEL REQUEST'}
-                  </button>
-                )}
+                <div>
+                  {reservation.status !== 'cancelled' && reservation.paymentStatus !== 'paid' && (
+                    <a className="text-button" href={createPaymentProofEmailLink(reservation, user)}>EMAIL PAYMENT PROOF</a>
+                  )}
+                  {reservation.status === 'requested' && (
+                    <button
+                      className="text-button"
+                      type="button"
+                      disabled={updating === reservation.id}
+                      onClick={() => cancelReservation(reservation.id)}
+                    >
+                      {updating === reservation.id ? 'CANCELLING…' : 'CANCEL REQUEST'}
+                    </button>
+                  )}
+                </div>
               </article>
             ))}
           </div>

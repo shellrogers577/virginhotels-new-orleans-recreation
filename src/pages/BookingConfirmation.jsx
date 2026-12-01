@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../AuthContext.js'
 import { apiRequest } from '../api.js'
 import { withReturnTo } from '../authNavigation.js'
+import { createPaymentProofEmailLink } from '../paymentProofEmail.js'
 
 const roomNames = {
   'chamber-king': 'Chamber King',
@@ -125,7 +126,15 @@ export default function BookingConfirmation() {
       </div>
       {error && <p className="form-message form-error" role="alert">{error}</p>}
       {loading ? <p role="status">Checking your account…</p> : reservation ? (
-        <Link to="/my-account" className="button button-red">VIEW YOUR ACCOUNT</Link>
+        <>
+          <Link to="/my-account" className="button button-red">VIEW YOUR ACCOUNT</Link>
+          {reservation.status !== 'cancelled' && reservation.paymentStatus !== 'paid' && (
+            <div className="confirmation-payment-email">
+              <a className="text-button" href={createPaymentProofEmailLink(reservation, user)}>EMAIL PAYMENT PROOF</a>
+              <p>This opens an email draft to the hotel. Attach your receipt or payment confirmation; your request stays unpaid until the hotel verifies receipt.</p>
+            </div>
+          )}
+        </>
       ) : reservationId ? (
         error ? <Link to="/my-account" className="button button-red">VIEW YOUR ACCOUNT</Link> : <p role="status">Loading your saved request…</p>
       ) : user ? (
