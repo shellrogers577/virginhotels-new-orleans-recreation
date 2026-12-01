@@ -59,6 +59,11 @@ export default function MyAccount() {
         <h1>Welcome, {user.firstName}.</h1>
         <p>{user.email} · {user.phone}</p>
         <p>Need help? <a href="tel:3032574241">Call 303-257-4241</a></p>
+        {(user.isPaymentAdmin || user.canVerifyPaymentAdminEmail) && (
+          <Link className="text-button" to="/admin/payments">
+            {user.isPaymentAdmin ? 'MANAGE PAYMENTS' : 'VERIFY STAFF ACCESS'}
+          </Link>
+        )}
       </div>
       <div className="account-reservations">
         <div className="account-section-heading">
@@ -79,7 +84,9 @@ export default function MyAccount() {
                   <span className={`reservation-status ${reservation.status === 'cancelled' ? 'status-cancelled' : 'status-requested'}`}>
                     {reservation.status === 'cancelled'
                       ? 'CANCELLED'
-                      : reservation.paymentStatus === 'paid' ? 'PAID' : 'AWAITING PAYMENT'}
+                      : reservation.paymentStatus === 'paid'
+                        ? (reservation.paymentMethod === 'offline' ? 'PAID OFFLINE' : 'PAID')
+                        : 'AWAITING PAYMENT'}
                   </span>
                   {reservation.status !== 'cancelled' && reservation.paymentStatus !== 'paid' && <p>Payment has not been taken.</p>}
                 </div>

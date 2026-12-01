@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { sqlite } from '../sqlite.js'
+import { isPaymentAdmin } from '../paymentAdmin.js'
 
 const router = Router()
 const rates = {
@@ -30,6 +31,8 @@ function view(row) {
     estimatedTotal: row.estimated_total,
     status: row.status,
     paymentStatus: row.payment_status,
+    paymentMethod: row.payment_method || null,
+    paidAt: row.paid_at || null,
     createdAt: row.created_at,
   }
 }
@@ -43,6 +46,63 @@ router.use((req, res, next) => {
   }
   req.user = user
   return next()
+})
+
+function requirePaymentAdmin(req, res, next) {
+  if (!isPaymentAdmin(req.user.email) || !req.user.payment_admin_email_verified_at) {
+    return res.status(403).json({ error: 'You are not allowed to manage payments.' })
+  }
+  return next()
+}
+
+router.get('/admin', requirePaymentAdmin, (req, res) => {
+  const rows = sqlite.prepare(`
+    SELECT reservations.*, users.first_name AS guest_first_name,
+    users.last_name AS guest_last_name, users.email AS guest_email
+    FROM reservations JOIN users ON users.id = reservations.user_id
+    ORDER BY reservations.created_at DESC
+  `).all()
+  return res.json({
+    reservations: rows.map((row) => ({
+      ...view(row),
+      paymentRecordedBy: row.paid_by || null,
+      guest: {
+        firstName: row.guest_first_name,
+        lastName: row.guest_last_name,
+        email: row.guest_email,
+      },
+    })),
+  })
+})
+
+router.patch('/:id/payment', requirePaymentAdmin, (req, res) => {
+  const parsed = z.object({
+    action: z.literal('record-offline-payment'),
+    confirmReceived: z.literal(true),
+  }).safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ error: 'Confirm that the offline payment was actually received.' })
+
+  const id = Number(req.params.id)
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(404).json({ error: 'Reservation request not found.' })
+  const reservation = sqlite.prepare('SELECT * FROM reservations WHERE id = ?').get(id)
+  if (!reservation) return res.status(404).json({ error: 'Reservation request not found.' })
+  if (reservation.status === 'cancelled') return res.status(409).json({ error: 'A cancelled request cannot be marked paid.' })
+  if (reservation.payment_status === 'paid') return res.status(409).json({ error: 'This request is already marked paid.' })
+
+  const paidAt = new Date().toISOString()
+  const update = sqlite.prepare(`
+    UPDATE reservations SET payment_status = 'paid', payment_method = 'offline',
+    paid_at = ?, paid_by = ? WHERE id = ? AND payment_status = 'awaiting_payment'
+      AND status = 'requested'
+  `).run(paidAt, req.user.email, id)
+  if (!update.changes) return res.status(409).json({ error: 'This request can no longer be marked paid.' })
+  const updated = sqlite.prepare('SELECT * FROM reservations WHERE id = ?').get(id)
+  return res.json({
+    reservation: {
+      ...view(updated),
+      paymentRecordedBy: updated.paid_by,
+    },
+  })
 })
 
 router.get('/', (req, res) => {

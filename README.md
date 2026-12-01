@@ -13,17 +13,18 @@ When no MongoDB URI is configured, the API uses a permanent local SQLite databas
 - `MONGODB_DB`: database name to use in that deployment.
 - `SESSION_SECRET`: a private, random secret (at least 32 characters); keep it out of source control.
 - `APP_ORIGIN`: exact browser origin, including protocol, hostname, and port (for example `http://localhost:5173`). Email links use this origin and API writes reject other origins.
-- `RESEND_API_KEY`: API key for the configured Resend email account, needed to send password-reset email or legacy verification messages.
+- `RESEND_API_KEY`: API key for the configured Resend email account, needed for staff email verification and password-reset email.
 - `EMAIL_FROM`: sender address verified with that email provider.
+- `PAYMENT_ADMIN_EMAILS`: comma-separated email allowlist for staff who can record payments received outside the site. Never use this to mark an unreceived payment as paid.
 
 `API_PORT` defaults to `3001`. `VITE_API_ORIGIN` defaults to `http://localhost:3001` and is the Vite development proxy target. In production, route `/api` to the API on the same origin as the website and serve it over HTTPS.
 
 GitHub Pages publishes the frontend only. The Pages workflow builds the app at `/virginhotels-new-orleans-recreation/`; account and reservation features still require the Express API and database to be deployed separately. Email settings are optional for password recovery. GitHub Pages cannot host this API.
 
-For a full-stack Vercel deployment, import this repository with the project root set to the repository root. `vercel.json` configures the Vite build and client-side routes, while the `api` functions serve the Express API. Configure `MONGODB_URI`, `MONGODB_DB`, `SESSION_SECRET`, and `APP_ORIGIN` in Vercel's production environment settings for account and reservation features. `RESEND_API_KEY` and `EMAIL_FROM` are optional for sign-up and sign-in, but required to send password-reset emails. Use the existing MongoDB database to preserve accounts, and set `APP_ORIGIN` to the exact production site origin (for example, `https://your-project.vercel.app`); the GitHub Pages site does not provide the API.
+For a full-stack Vercel deployment, import this repository with the project root set to the repository root. `vercel.json` configures the Vite build and client-side routes, while the `api` functions serve the Express API. Configure `MONGODB_URI`, `MONGODB_DB`, `SESSION_SECRET`, and `APP_ORIGIN` in Vercel's production environment settings for account and reservation features. Set `PAYMENT_ADMIN_EMAILS` to the exact staff account email(s) eligible to record offline payments; staff must verify access through an email link before using the tools. Configure `RESEND_API_KEY` and `EMAIL_FROM` for staff verification and password-reset messages. Use the existing MongoDB database to preserve accounts, and set `APP_ORIGIN` to the exact production site origin (for example, `https://your-project.vercel.app`); the GitHub Pages site does not provide the API.
 
 ## Verification
 
 Run `npm run test:api` to exercise account registration, password hashing and reset, login/logout, reservation creation, and per-account reservation access. Run `npm run build` and `npm run lint` to check the client.
 
-Reservation requests are stored in the database and linked to the signed-in customer. Payment status remains awaiting payment until a configured payment provider confirms a transaction. The site does not integrate with hotel live inventory, so a saved request is not a confirmed hotel reservation.
+Reservation requests are stored in the database and linked to the signed-in customer. Staff allowlisted with `PAYMENT_ADMIN_EMAILS` and verified by email can record an offline payment after actually receiving it; this does not charge a card. The site does not integrate with hotel live inventory, so a saved request is not a confirmed hotel reservation.

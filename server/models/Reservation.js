@@ -12,6 +12,9 @@ const reservationSchema = new mongoose.Schema({
   estimatedTotal: { type: Number, required: true },
   status: { type: String, enum: ['requested', 'cancelled'], default: 'requested', required: true },
   paymentStatus: { type: String, enum: ['awaiting_payment', 'paid'], default: 'awaiting_payment', required: true },
+  paymentMethod: { type: String, enum: ['offline'] },
+  paidAt: { type: Date },
+  paidBy: { type: String },
 }, { timestamps: true })
 
 export default mongoose.models.Reservation || mongoose.model('Reservation', reservationSchema)

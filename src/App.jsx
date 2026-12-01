@@ -10,6 +10,8 @@ import Login from './pages/Login.jsx'
 import Signup from './pages/Signup.jsx'
 import AccountRecovery from './pages/AccountRecovery.jsx'
 import MyAccount from './pages/MyAccount.jsx'
+import AdminPayments from './pages/AdminPayments.jsx'
+import PaymentAdminVerification from './pages/PaymentAdminVerification.jsx'
 import InformationPage from './pages/InformationPage.jsx'
 import './styles/site.css'
 
@@ -33,6 +35,7 @@ function App() {
               <Route path="/forgot-password" element={<AccountRecovery mode="forgot" />} />
               <Route path="/reset-password" element={<AccountRecovery mode="reset" />} />
               <Route path="/verify-email" element={<AccountRecovery mode="verify" />} />
+              <Route path="/verify-payment-admin" element={<PaymentAdminVerification />} />
               <Route path="/the-know/*" element={<InformationPage page="the-know" />} />
               <Route path="/privacy-policy" element={<InformationPage page="privacy-policy" />} />
               <Route path="/terms-and-conditions" element={<InformationPage page="terms-and-conditions" />} />
@@ -44,6 +47,14 @@ function App() {
                 element={
                   <ProtectedRoute>
                     <MyAccount />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/payments"
+                element={
+                  <ProtectedRoute>
+                    <AdminPayments />
                   </ProtectedRoute>
                 }
               />

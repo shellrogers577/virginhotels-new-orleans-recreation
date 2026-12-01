@@ -4,8 +4,10 @@ import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { sqlite } from '../sqlite.js'
+import { isPaymentAdmin } from '../paymentAdmin.js'
 
 const router = Router()
+const paymentAdminTokenLifetime = 15 * 60 * 1000
 const passwordSchema = z.string().min(8).max(128)
 const registerSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
@@ -37,6 +39,8 @@ function publicUser(row) {
     email: row.email,
     phone: row.phone,
     emailVerified: Boolean(row.email_verified),
+    isPaymentAdmin: isPaymentAdmin(row.email) && Boolean(row.payment_admin_email_verified_at),
+    canVerifyPaymentAdminEmail: isPaymentAdmin(row.email) && !row.payment_admin_email_verified_at,
   }
 }
 
@@ -177,6 +181,56 @@ router.post('/resend-verification', (req, res) => {
     message: 'Verification link created.',
     verificationUrl: verificationUrl(token, user.verification_return_to),
   })
+})
+
+router.post('/request-payment-admin-verification', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Sign in to verify staff access.' })
+  const user = sqlite.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.session.userId))
+  if (!user || user.session_version !== req.session.sessionVersion) {
+    return res.status(401).json({ error: 'Sign in to verify staff access.' })
+  }
+  if (!isPaymentAdmin(user.email)) return res.status(403).json({ error: 'This account is not eligible for staff access.' })
+  if (user.payment_admin_email_verified_at) return res.json({ message: 'Staff email access is already verified.' })
+
+  const token = newToken()
+  sqlite.prepare(`
+    UPDATE users SET payment_admin_verification_token_hash = ?,
+    payment_admin_verification_expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+  `).run(hashToken(token), new Date(Date.now() + paymentAdminTokenLifetime).toISOString(), user.id)
+  try {
+    await req.app.locals.mailer.sendPaymentAdminVerificationEmail({
+      email: user.email,
+      firstName: user.first_name,
+      token,
+    })
+  } catch (error) {
+    sqlite.prepare(`
+      UPDATE users SET payment_admin_verification_token_hash = NULL,
+      payment_admin_verification_expires_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(user.id)
+    console.error('Payment admin verification email failed:', error.message)
+    return res.status(503).json({ error: 'We could not send the staff verification email. Please try again later.' })
+  }
+  return res.json({ message: `A staff verification link was sent to ${user.email}.` })
+})
+
+router.post('/verify-payment-admin', (req, res) => {
+  const parsed = z.object({ token: z.string().min(40).max(100) }).safeParse(req.body)
+  if (!parsed.success) return validationError(res, parsed.error)
+  const user = sqlite.prepare(`
+    SELECT * FROM users
+    WHERE payment_admin_verification_token_hash = ?
+    AND payment_admin_verification_expires_at > ?
+  `).get(hashToken(parsed.data.token), new Date().toISOString())
+  if (!user || !isPaymentAdmin(user.email)) {
+    return res.status(400).json({ error: 'This staff verification link is invalid or has expired.' })
+  }
+  sqlite.prepare(`
+    UPDATE users SET payment_admin_email_verified_at = ?,
+    payment_admin_verification_token_hash = NULL, payment_admin_verification_expires_at = NULL,
+    updated_at = CURRENT_TIMESTAMP WHERE id = ?
+  `).run(new Date().toISOString(), user.id)
+  return res.json({ message: 'Staff email verified. Payment tools are now available.' })
 })
 
 router.post('/forgot-password', (req, res) => {

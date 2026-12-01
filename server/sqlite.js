@@ -17,6 +17,9 @@ sqlite.exec(`
     phone TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     email_verified INTEGER NOT NULL DEFAULT 0,
+    payment_admin_email_verified_at TEXT,
+    payment_admin_verification_token_hash TEXT,
+    payment_admin_verification_expires_at TEXT,
     verification_token_hash TEXT,
     verification_expires_at TEXT,
     verification_return_to TEXT,
@@ -45,7 +48,27 @@ sqlite.exec(`
   );
 `)
 
+const userColumns = sqlite.prepare('PRAGMA table_info(users)').all()
+if (!userColumns.some((column) => column.name === 'payment_admin_email_verified_at')) {
+  sqlite.exec('ALTER TABLE users ADD COLUMN payment_admin_email_verified_at TEXT')
+}
+if (!userColumns.some((column) => column.name === 'payment_admin_verification_token_hash')) {
+  sqlite.exec('ALTER TABLE users ADD COLUMN payment_admin_verification_token_hash TEXT')
+}
+if (!userColumns.some((column) => column.name === 'payment_admin_verification_expires_at')) {
+  sqlite.exec('ALTER TABLE users ADD COLUMN payment_admin_verification_expires_at TEXT')
+}
+
 const reservationColumns = sqlite.prepare('PRAGMA table_info(reservations)').all()
 if (!reservationColumns.some((column) => column.name === 'payment_status')) {
   sqlite.exec("ALTER TABLE reservations ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'awaiting_payment'")
+}
+if (!reservationColumns.some((column) => column.name === 'payment_method')) {
+  sqlite.exec('ALTER TABLE reservations ADD COLUMN payment_method TEXT')
+}
+if (!reservationColumns.some((column) => column.name === 'paid_at')) {
+  sqlite.exec('ALTER TABLE reservations ADD COLUMN paid_at TEXT')
+}
+if (!reservationColumns.some((column) => column.name === 'paid_by')) {
+  sqlite.exec('ALTER TABLE reservations ADD COLUMN paid_by TEXT')
 }

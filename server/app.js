@@ -4,7 +4,7 @@ import session from 'express-session'
 import MongoStore from 'connect-mongo'
 import helmet from 'helmet'
 import mongoose from 'mongoose'
-import { sendPasswordResetEmail, sendVerificationEmail } from './email.js'
+import { sendPasswordResetEmail, sendPaymentAdminVerificationEmail, sendVerificationEmail } from './email.js'
 import mongoAuthRoutes from './routes/auth.js'
 import mongoReservationRoutes from './routes/reservations.js'
 
@@ -54,7 +54,7 @@ export function createApp({
     return next()
   })
 
-  app.locals.mailer = mailer || { sendVerificationEmail, sendPasswordResetEmail }
+  app.locals.mailer = mailer || { sendVerificationEmail, sendPaymentAdminVerificationEmail, sendPasswordResetEmail }
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
   app.use('/api/auth', authRoutes)
   app.use('/api/reservations', reservationRoutes)

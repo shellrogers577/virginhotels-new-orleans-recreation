@@ -43,6 +43,18 @@ export async function sendVerificationEmail({ email, firstName, token, returnTo 
   })
 }
 
+export async function sendPaymentAdminVerificationEmail({ email, firstName, token }) {
+  const link = new URL('/verify-payment-admin', process.env.APP_ORIGIN)
+  link.searchParams.set('token', token)
+  const safeName = escapeHtml(firstName)
+  await send({
+    to: email,
+    subject: 'Confirm staff access to reservation payments',
+    text: `Hi ${firstName}, confirm this email address to manage offline reservation payments: ${link.toString()}. This link expires in 15 minutes.`,
+    html: `<p>Hi ${safeName},</p><p><a href="${link.toString()}">Confirm staff access</a> to reservation payment tools.</p><p>This link expires in 15 minutes. If you did not request this, you can ignore this email.</p>`,
+  })
+}
+
 export async function sendPasswordResetEmail({ email, firstName, token, returnTo }) {
   const link = new URL('/reset-password', process.env.APP_ORIGIN)
   link.searchParams.set('token', token)

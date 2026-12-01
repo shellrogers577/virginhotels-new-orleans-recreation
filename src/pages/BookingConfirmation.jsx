@@ -98,7 +98,7 @@ export default function BookingConfirmation() {
       <p className="confirmation-lede">
         {reservation
           ? reservation.paymentStatus === 'paid'
-            ? 'Your reservation request is saved and payment is complete. Check with the hotel to confirm availability and stay details.'
+            ? `Your reservation request is saved and payment was recorded${reservation.paymentMethod === 'offline' ? ' offline' : ''}. Check with the hotel to confirm availability and stay details.`
             : 'Your reservation request is saved. No payment has been taken; payment processing is not configured, and this is not a confirmed hotel stay.'
           : 'Review your selected room and stay details. Sign in or create an account before submitting your reservation request.'}
       </p>
@@ -110,7 +110,7 @@ export default function BookingConfirmation() {
           </div>
           {reservation && (
             <span className={`reservation-status ${reservation.status === 'cancelled' ? 'status-cancelled' : 'status-requested'}`}>
-              {reservation.status === 'cancelled' ? 'CANCELLED' : reservation.paymentStatus === 'paid' ? 'PAID' : 'AWAITING PAYMENT'}
+              {reservation.status === 'cancelled' ? 'CANCELLED' : reservation.paymentStatus === 'paid' ? (reservation.paymentMethod === 'offline' ? 'PAID OFFLINE' : 'PAID') : 'AWAITING PAYMENT'}
             </span>
           )}
         </div>
@@ -120,7 +120,7 @@ export default function BookingConfirmation() {
           <div><dt>Check-out</dt><dd>{formatDate(booking.checkOut)}</dd></div>
           <div><dt>Guests &amp; rooms</dt><dd>{booking.adults + booking.children} guests · {booking.rooms} {booking.rooms === 1 ? 'room' : 'rooms'}</dd></div>
           <div><dt>Estimated stay total</dt><dd>${reservation?.estimatedTotal ?? booking.estimatedTotal} <small>before taxes</small></dd></div>
-          {reservation && <div><dt>Payment status</dt><dd>{reservation.paymentStatus === 'paid' ? 'Paid' : 'Awaiting payment'}</dd></div>}
+          {reservation && <div><dt>Payment status</dt><dd>{reservation.paymentStatus === 'paid' ? (reservation.paymentMethod === 'offline' ? 'Paid offline' : 'Paid') : 'Awaiting payment'}</dd></div>}
         </dl>
       </div>
       {error && <p className="form-message form-error" role="alert">{error}</p>}

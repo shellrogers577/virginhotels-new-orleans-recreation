@@ -13,12 +13,14 @@ import User from '../models/User.js'
 let mongo
 let app
 let verificationTokens
+let paymentAdminVerificationTokens
 let resetTokens
 const origin = 'http://localhost:5173'
 
 before(async () => {
   env.APP_ORIGIN = origin
   env.SESSION_SECRET = 'test-session-secret-with-sufficient-length'
+  env.PAYMENT_ADMIN_EMAILS = 'radobeast719@gmail.com'
   mongo = await MongoMemoryServer.create()
   await mongoose.connect(mongo.getUri())
   await Promise.all([User.init(), Reservation.init()])
@@ -26,6 +28,7 @@ before(async () => {
     sessionStore: new session.MemoryStore(),
     mailer: {
       sendVerificationEmail: async ({ email, token }) => { verificationTokens.set(email, token) },
+      sendPaymentAdminVerificationEmail: async ({ email, token }) => { paymentAdminVerificationTokens.set(email, token) },
       sendPasswordResetEmail: async ({ email, token }) => { resetTokens.set(email, token) },
     },
   })
@@ -40,6 +43,10 @@ function post(agent, path, body) {
   return agent.post(path).set('Origin', origin).send(body)
 }
 
+function patch(agent, path, body) {
+  return agent.patch(path).set('Origin', origin).send(body)
+}
+
 function futureDate(daysAhead) {
   const date = new Date()
   date.setUTCDate(date.getUTCDate() + daysAhead)
@@ -48,6 +55,7 @@ function futureDate(daysAhead) {
 
 test('registration without email verification, login, logout, reset, and reservation ownership', async () => {
   verificationTokens = new Map()
+  paymentAdminVerificationTokens = new Map()
   resetTokens = new Map()
   const first = request.agent(app)
   const second = request.agent(app)
@@ -116,6 +124,50 @@ test('registration without email verification, login, logout, reset, and reserva
   }).expect(200)
   assert.equal((await second.get('/api/reservations')).body.reservations.length, 0)
   await second.get(`/api/reservations/${reservationId}`).expect(404)
+  await patch(first, `/api/reservations/${reservationId}/payment`, {
+    action: 'record-offline-payment',
+    confirmReceived: true,
+  }).expect(403)
+
+  const adminSignup = { ...signup, firstName: 'Payment', lastName: 'Admin', email: 'radobeast719@gmail.com' }
+  const admin = request.agent(app)
+  await post(admin, '/api/auth/register', adminSignup).expect(201)
+  const adminLogin = await post(admin, '/api/auth/login', {
+    email: adminSignup.email,
+    password: adminSignup.password,
+  })
+  assert.equal(adminLogin.body.user.isPaymentAdmin, false)
+  assert.equal(adminLogin.body.user.canVerifyPaymentAdminEmail, true)
+  await admin.get('/api/reservations/admin').expect(403)
+  const verificationRequested = await post(admin, '/api/auth/request-payment-admin-verification', {})
+  assert.equal(verificationRequested.status, 200)
+  assert.ok(paymentAdminVerificationTokens.get(adminSignup.email))
+  const adminEmailVerified = await post(admin, '/api/auth/verify-payment-admin', {
+    token: paymentAdminVerificationTokens.get(adminSignup.email),
+  })
+  assert.equal(adminEmailVerified.status, 200)
+  const refreshedAdmin = await admin.get('/api/auth/me')
+  assert.equal(refreshedAdmin.body.user.isPaymentAdmin, true)
+  const adminList = await admin.get('/api/reservations/admin')
+  assert.equal(adminList.status, 200)
+  assert.equal(adminList.body.reservations.length, 1)
+
+  await patch(admin, `/api/reservations/${reservationId}/payment`, {
+    action: 'record-offline-payment',
+  }).expect(400)
+  const paymentRecorded = await patch(admin, `/api/reservations/${reservationId}/payment`, {
+    action: 'record-offline-payment',
+    confirmReceived: true,
+  })
+  assert.equal(paymentRecorded.status, 200)
+  assert.equal(paymentRecorded.body.reservation.paymentStatus, 'paid')
+  assert.equal(paymentRecorded.body.reservation.paymentMethod, 'offline')
+  assert.equal(paymentRecorded.body.reservation.paymentRecordedBy, adminSignup.email)
+  assert.ok(paymentRecorded.body.reservation.paidAt)
+  await patch(admin, `/api/reservations/${reservationId}/payment`, {
+    action: 'record-offline-payment',
+    confirmReceived: true,
+  }).expect(409)
 
   const legacyPassword = 'legacy-strong-password'
   await User.create({

@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 import { z } from 'zod'
 import Reservation from '../models/Reservation.js'
 import User from '../models/User.js'
+import { isPaymentAdmin } from '../paymentAdmin.js'
 
 const router = Router()
 const rates = {
@@ -38,6 +39,8 @@ function reservationView(reservation) {
     estimatedTotal: reservation.estimatedTotal,
     status: reservation.status,
     paymentStatus: reservation.paymentStatus,
+    paymentMethod: reservation.paymentMethod || null,
+    paidAt: reservation.paidAt || null,
     createdAt: reservation.createdAt,
   }
 }
@@ -53,7 +56,67 @@ async function requireSignedInUser(req, res, next) {
   return next()
 }
 
+function requirePaymentAdmin(req, res, next) {
+  if (!isPaymentAdmin(req.user.email) || !req.user.paymentAdminEmailVerifiedAt) {
+    return res.status(403).json({ error: 'You are not allowed to manage payments.' })
+  }
+  return next()
+}
+
 router.use(requireSignedInUser)
+
+router.get('/admin', requirePaymentAdmin, async (req, res) => {
+  const reservations = await Reservation.find({})
+    .populate('userId', 'firstName lastName email')
+    .sort({ createdAt: -1 })
+  return res.json({
+    reservations: reservations.map((reservation) => ({
+      ...reservationView(reservation),
+      paymentRecordedBy: reservation.paidBy || null,
+      guest: reservation.userId
+        ? {
+            firstName: reservation.userId.firstName,
+            lastName: reservation.userId.lastName,
+            email: reservation.userId.email,
+          }
+        : null,
+    })),
+  })
+})
+
+router.patch('/:id/payment', requirePaymentAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Reservation request not found.' })
+  const parsed = z.object({
+    action: z.literal('record-offline-payment'),
+    confirmReceived: z.literal(true),
+  }).safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ error: 'Confirm that the offline payment was actually received.' })
+
+  const reservation = await Reservation.findOneAndUpdate({
+    _id: req.params.id,
+    status: 'requested',
+    paymentStatus: 'awaiting_payment',
+  }, {
+    $set: {
+      paymentStatus: 'paid',
+      paymentMethod: 'offline',
+      paidAt: new Date(),
+      paidBy: req.user.email,
+    },
+  }, { new: true, runValidators: true })
+  if (!reservation) {
+    const existing = await Reservation.findById(req.params.id)
+    if (!existing) return res.status(404).json({ error: 'Reservation request not found.' })
+    if (existing.status === 'cancelled') return res.status(409).json({ error: 'A cancelled request cannot be marked paid.' })
+    return res.status(409).json({ error: 'This request is already marked paid.' })
+  }
+  return res.json({
+    reservation: {
+      ...reservationView(reservation),
+      paymentRecordedBy: reservation.paidBy,
+    },
+  })
+})
 
 router.get('/', async (req, res) => {
   const reservations = await Reservation.find({ userId: req.user._id }).sort({ createdAt: -1 })
