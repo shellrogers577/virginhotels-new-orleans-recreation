@@ -60,7 +60,7 @@ export default function MyAccount() {
         <h1>Welcome, {user.firstName}.</h1>
         <p>{user.email} · {user.phone}</p>
         <p>Need help? <a href="tel:3032574241">Call 303-257-4241</a></p>
-        {(user.isPaymentAdmin || user.canVerifyPaymentAdminEmail) && (
+        {(user.isPaymentAdmin || user.canVerifyPaymentAdminAccessCode) && (
           <Link className="text-button" to="/admin/payments">
             {user.isPaymentAdmin ? 'MANAGE PAYMENTS' : 'VERIFY STAFF ACCESS'}
           </Link>

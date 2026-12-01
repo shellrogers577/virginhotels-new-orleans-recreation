@@ -76,12 +76,10 @@ export default function AdminPayments() {
     }
   }
 
-  if (!user.isPaymentAdmin && !user.canVerifyPaymentAdminEmail) return <Navigate to="/my-account" replace />
+  if (!user.isPaymentAdmin && !user.canVerifyPaymentAdminAccessCode) return <Navigate to="/my-account" replace />
 
   if (!user.isPaymentAdmin) {
-    return (
-      <PaymentAdminEmailVerification />
-    )
+    return <PaymentAdminAccessCode />
   }
 
   return (
@@ -137,21 +135,23 @@ export default function AdminPayments() {
   )
 }
 
-function PaymentAdminEmailVerification() {
-  const [message, setMessage] = useState('')
+function PaymentAdminAccessCode() {
+  const { refreshUser } = useAuth()
+  const [accessCode, setAccessCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function sendVerification() {
+  async function verifyAccessCode(event) {
+    event.preventDefault()
     setBusy(true)
     setError('')
-    setMessage('')
     try {
-      const result = await apiRequest('/auth/request-payment-admin-verification', {
+      await apiRequest('/auth/verify-payment-admin-access-code', {
         method: 'POST',
-        body: {},
+        body: { accessCode },
       })
-      setMessage(result.message)
+      setAccessCode('')
+      await refreshUser()
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -163,13 +163,24 @@ function PaymentAdminEmailVerification() {
     <section className="auth-page">
       <div className="auth-card">
         <span className="section-eyebrow">STAFF ACCESS</span>
-        <h1>Verify your email.</h1>
-        <p className="auth-intro">Confirm you control the allowlisted staff email before accessing payment tools.</p>
+        <h1>Enter staff access code.</h1>
+        <p className="auth-intro">Enter the private access code configured for payment staff.</p>
         {error && <p className="form-message form-error" role="alert">{error}</p>}
-        {message && <p className="form-message form-success" role="status">{message}</p>}
-        <button className="button button-red auth-submit" type="button" disabled={busy} onClick={sendVerification}>
-          {busy ? 'SENDING…' : 'SEND VERIFICATION EMAIL'}
-        </button>
+        <form className="auth-form" onSubmit={verifyAccessCode} noValidate>
+          <label>Staff access code
+            <input
+              type="password"
+              name="payment-admin-access-code"
+              autoComplete="off"
+              value={accessCode}
+              onChange={(event) => setAccessCode(event.target.value)}
+              required
+            />
+          </label>
+          <button className="button button-red auth-submit" type="submit" disabled={busy || !accessCode}>
+            {busy ? 'VERIFYING…' : 'VERIFY STAFF ACCESS'}
+          </button>
+        </form>
       </div>
     </section>
   )

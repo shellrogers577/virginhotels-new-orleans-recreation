@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { sqlite } from '../sqlite.js'
-import { isPaymentAdmin } from '../paymentAdmin.js'
+import { hasPaymentAdminAccess } from '../paymentAdmin.js'
 
 const router = Router()
 const rates = {
@@ -49,7 +49,12 @@ router.use((req, res, next) => {
 })
 
 function requirePaymentAdmin(req, res, next) {
-  if (!isPaymentAdmin(req.user.email) || !req.user.payment_admin_email_verified_at) {
+  if (!hasPaymentAdminAccess(
+    req.user.email,
+    req.user.id,
+    req.session,
+    req.user.payment_admin_email_verified_at,
+  )) {
     return res.status(403).json({ error: 'You are not allowed to manage payments.' })
   }
   return next()

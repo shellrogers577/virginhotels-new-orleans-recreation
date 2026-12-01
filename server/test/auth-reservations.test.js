@@ -13,7 +13,6 @@ import User from '../models/User.js'
 let mongo
 let app
 let verificationTokens
-let paymentAdminVerificationTokens
 let resetTokens
 const origin = 'http://localhost:5173'
 
@@ -21,6 +20,7 @@ before(async () => {
   env.APP_ORIGIN = origin
   env.SESSION_SECRET = 'test-session-secret-with-sufficient-length'
   env.PAYMENT_ADMIN_EMAILS = 'radobeast719@gmail.com'
+  env.PAYMENT_ADMIN_ACCESS_CODE = 'test-staff-access-code-long-enough-for-security'
   mongo = await MongoMemoryServer.create()
   await mongoose.connect(mongo.getUri())
   await Promise.all([User.init(), Reservation.init()])
@@ -28,7 +28,7 @@ before(async () => {
     sessionStore: new session.MemoryStore(),
     mailer: {
       sendVerificationEmail: async ({ email, token }) => { verificationTokens.set(email, token) },
-      sendPaymentAdminVerificationEmail: async ({ email, token }) => { paymentAdminVerificationTokens.set(email, token) },
+      sendPaymentAdminVerificationEmail: async () => {},
       sendPasswordResetEmail: async ({ email, token }) => { resetTokens.set(email, token) },
     },
   })
@@ -55,7 +55,6 @@ function futureDate(daysAhead) {
 
 test('registration without email verification, login, logout, reset, and reservation ownership', async () => {
   verificationTokens = new Map()
-  paymentAdminVerificationTokens = new Map()
   resetTokens = new Map()
   const first = request.agent(app)
   const second = request.agent(app)
@@ -137,17 +136,21 @@ test('registration without email verification, login, logout, reset, and reserva
     password: adminSignup.password,
   })
   assert.equal(adminLogin.body.user.isPaymentAdmin, false)
-  assert.equal(adminLogin.body.user.canVerifyPaymentAdminEmail, true)
+  assert.equal(adminLogin.body.user.canVerifyPaymentAdminAccessCode, true)
   await admin.get('/api/reservations/admin').expect(403)
-  const verificationRequested = await post(admin, '/api/auth/request-payment-admin-verification', {})
-  assert.equal(verificationRequested.status, 200)
-  assert.ok(paymentAdminVerificationTokens.get(adminSignup.email))
-  const adminEmailVerified = await post(admin, '/api/auth/verify-payment-admin', {
-    token: paymentAdminVerificationTokens.get(adminSignup.email),
+  await post(first, '/api/auth/verify-payment-admin-access-code', {
+    accessCode: env.PAYMENT_ADMIN_ACCESS_CODE,
+  }).expect(403)
+  await post(admin, '/api/auth/verify-payment-admin-access-code', {
+    accessCode: 'incorrect-access-code',
+  }).expect(403)
+  const accessCodeVerified = await post(admin, '/api/auth/verify-payment-admin-access-code', {
+    accessCode: env.PAYMENT_ADMIN_ACCESS_CODE,
   })
-  assert.equal(adminEmailVerified.status, 200)
+  assert.equal(accessCodeVerified.status, 200)
   const refreshedAdmin = await admin.get('/api/auth/me')
   assert.equal(refreshedAdmin.body.user.isPaymentAdmin, true)
+  assert.equal(refreshedAdmin.body.user.canVerifyPaymentAdminAccessCode, false)
   const adminList = await admin.get('/api/reservations/admin')
   assert.equal(adminList.status, 200)
   assert.equal(adminList.body.reservations.length, 1)
@@ -168,6 +171,14 @@ test('registration without email verification, login, logout, reset, and reserva
     action: 'record-offline-payment',
     confirmReceived: true,
   }).expect(409)
+
+  await post(admin, '/api/auth/logout', {}).expect(200)
+  const relogin = await post(admin, '/api/auth/login', {
+    email: adminSignup.email,
+    password: adminSignup.password,
+  })
+  assert.equal(relogin.body.user.isPaymentAdmin, false)
+  await admin.get('/api/reservations/admin').expect(403)
 
   const legacyPassword = 'legacy-strong-password'
   await User.create({

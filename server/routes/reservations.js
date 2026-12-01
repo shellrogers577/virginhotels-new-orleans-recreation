@@ -3,7 +3,7 @@ import mongoose from 'mongoose'
 import { z } from 'zod'
 import Reservation from '../models/Reservation.js'
 import User from '../models/User.js'
-import { isPaymentAdmin } from '../paymentAdmin.js'
+import { hasPaymentAdminAccess } from '../paymentAdmin.js'
 
 const router = Router()
 const rates = {
@@ -57,7 +57,12 @@ async function requireSignedInUser(req, res, next) {
 }
 
 function requirePaymentAdmin(req, res, next) {
-  if (!isPaymentAdmin(req.user.email) || !req.user.paymentAdminEmailVerifiedAt) {
+  if (!hasPaymentAdminAccess(
+    req.user.email,
+    req.user.id,
+    req.session,
+    req.user.paymentAdminEmailVerifiedAt,
+  )) {
     return res.status(403).json({ error: 'You are not allowed to manage payments.' })
   }
   return next()

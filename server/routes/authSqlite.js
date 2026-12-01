@@ -4,11 +4,18 @@ import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { sqlite } from '../sqlite.js'
-import { isPaymentAdmin } from '../paymentAdmin.js'
+import {
+  hasPaymentAdminAccess,
+  isPaymentAdmin,
+  matchesPaymentAdminAccessCode,
+  paymentAdminAccessCodeDigest,
+  paymentAdminAccessRateLimit,
+} from '../paymentAdmin.js'
 
 const router = Router()
 const paymentAdminTokenLifetime = 15 * 60 * 1000
 const passwordSchema = z.string().min(8).max(128)
+const paymentAdminAccessCodeSchema = z.object({ accessCode: z.string().min(1).max(256) })
 const registerSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(80),
@@ -31,7 +38,13 @@ function newToken() {
   return randomBytes(32).toString('base64url')
 }
 
-function publicUser(row) {
+function publicUser(row, session) {
+  const isPaymentAdminUser = hasPaymentAdminAccess(
+    row.email,
+    row.id,
+    session,
+    row.payment_admin_email_verified_at,
+  )
   return {
     id: String(row.id),
     firstName: row.first_name,
@@ -39,8 +52,8 @@ function publicUser(row) {
     email: row.email,
     phone: row.phone,
     emailVerified: Boolean(row.email_verified),
-    isPaymentAdmin: isPaymentAdmin(row.email) && Boolean(row.payment_admin_email_verified_at),
-    canVerifyPaymentAdminEmail: isPaymentAdmin(row.email) && !row.payment_admin_email_verified_at,
+    isPaymentAdmin: isPaymentAdminUser,
+    canVerifyPaymentAdminAccessCode: isPaymentAdmin(row.email) && !isPaymentAdminUser,
   }
 }
 
@@ -116,7 +129,7 @@ router.post('/login', async (req, res) => {
     user.email_verified = 1
   }
   await regenerateSession(req, user, parsed.data.remember)
-  return res.json({ user: publicUser(user) })
+  return res.json({ user: publicUser(user, req.session) })
 })
 
 router.post('/logout', (req, res) => {
@@ -142,7 +155,7 @@ router.get('/me', (req, res) => {
     `).run(user.id)
     user.email_verified = 1
   }
-  return res.json({ user: publicUser(user) })
+  return res.json({ user: publicUser(user, req.session) })
 })
 
 router.post('/verify-email', async (req, res) => {
@@ -162,7 +175,7 @@ router.post('/verify-email', async (req, res) => {
   `).run(user.id)
   const verified = sqlite.prepare('SELECT * FROM users WHERE id = ?').get(user.id)
   await regenerateSession(req, verified)
-  return res.json({ user: publicUser(verified), returnTo: user.verification_return_to || '/my-account' })
+  return res.json({ user: publicUser(verified, req.session), returnTo: user.verification_return_to || '/my-account' })
 })
 
 router.post('/resend-verification', (req, res) => {
@@ -181,6 +194,29 @@ router.post('/resend-verification', (req, res) => {
     message: 'Verification link created.',
     verificationUrl: verificationUrl(token, user.verification_return_to),
   })
+})
+
+router.post('/verify-payment-admin-access-code', paymentAdminAccessRateLimit, (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Sign in to verify staff access.' })
+  const parsed = paymentAdminAccessCodeSchema.safeParse(req.body)
+  if (!parsed.success) return validationError(res, parsed.error)
+  const user = sqlite.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.session.userId))
+  if (!user || user.session_version !== req.session.sessionVersion) {
+    return res.status(401).json({ error: 'Sign in to verify staff access.' })
+  }
+  if (!isPaymentAdmin(user.email)) return res.status(403).json({ error: 'This account is not eligible for staff access.' })
+
+  const configuredDigest = paymentAdminAccessCodeDigest()
+  if (!configuredDigest) {
+    return res.status(503).json({ error: 'The staff access code is not configured correctly.' })
+  }
+  if (!matchesPaymentAdminAccessCode(parsed.data.accessCode, configuredDigest)) {
+    return res.status(403).json({ error: 'The staff access code is incorrect.' })
+  }
+
+  req.session.paymentAdminAccessVerifiedFor = String(user.id)
+  req.session.paymentAdminAccessCodeDigest = configuredDigest
+  return res.json({ message: 'Staff access verified for this sign-in.' })
 })
 
 router.post('/request-payment-admin-verification', async (req, res) => {
